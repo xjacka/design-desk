@@ -117,10 +117,12 @@ there instead of out. The body's last line before the marker names the Desk card
     "$(cat title.txt)" --body-file spec.md` ([CLAUDE.md](../../../CLAUDE.md) → people's text
     never on a command line) with the pictures and the profile's `handoff.labels`,
     the body ending with the marker. Set `spec.issue_url`;
-  - `draft-pr`: needs `prototype_remote` to be the repository itself; push the branch
+  - `draft-pr`: needs `prototype_remote` to be the repository itself and a prototype branch
+    (none: deliver as `issue`); push the prototype's branch
     ([docs/prototype.md](../../../docs/prototype.md) → Push) and open a **draft** pull request
     from it with the title `design: <card title>` (from a file, as above), `spec.md` as its
-    body, the pictures and the marker.
+    body, the pictures and the marker. The bundle stays on its own branch (docs/handoff.md
+    step 5), linked from the body, never in this pull request.
     Set `spec.pr_url`.
     Never mark it ready, never merge.
 

@@ -456,3 +456,15 @@ test("(t) design guard exits 2 with an error when it cannot read the diff", () =
   assert.equal(out.ok, false);
   assert.match(out.error, /unreadable diff line/);
 });
+
+// The handoff bundle rides on its own branch, never beside a prototype's files (docs/handoff.md step 5).
+test("the handoff bundle beside the product's files is refused; on its own it is judged as before", () => {
+  const withBundle = { boundary: { ...profile.boundary, allow: [...profile.boundary.allow, "handoff/**"], allow_other: ["handoff/**"] } };
+  const read = (side, p) => (p.endsWith(".css") ? (side === "base" ? ".a { color: red }\n" : ".a { color: blue }\n") : "{}");
+  const mixed = judge([{ path: "src/components/x.css", status: "M" }, { path: "handoff/R-4/design.json", status: "A" }], withBundle, read);
+  assert.equal(mixed.ok, false);
+  assert.deepEqual(mixed.files.map((f) => [f.path, f.verdict]), [["src/components/x.css", "style"], ["handoff/R-4/design.json", "denied"]]);
+  assert.match(mixed.files[1].issues[0], /its own design-desk\/r<n>-handoff branch/);
+  const alone = judge([{ path: "handoff/R-4/design.json", status: "A" }], withBundle, read);
+  assert.equal(alone.ok, true, "alone, the bundle goes through as before");
+});

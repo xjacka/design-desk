@@ -123,9 +123,12 @@ form, upload it with `review: "draft"` and the new `target`, `done --outcome rev
    prototype's branch and patch), `mockup.html` (the approved option, the exact reference),
    `states/` and `shots/` (each state alone), `pictures/` (the spec's pictures, its lines pointing at them). Look at `design.json`: every element has its
    states, every acceptance line names something on the screens. With `prototype_remote` set,
-   commit the folder as `handoff/R-<n>/` on the request's `design-desk/` branch (the
-   prototype's, else `design-desk/r<n>-handoff` from the default branch), run `design guard`
-   on that exact diff ([boundary.md](boundary.md)), and push only when it passes; a refusal
+   commit the folder as `handoff/R-<n>/` on `design-desk/r<n>-handoff`, the bundle's own branch
+   from the default branch (a send after a reopen adds its commit on top), **never on the
+   prototype's branch**: a developer merges that one, and the bundle must not ride into the
+   product with it (`design guard` refuses the bundle beside the product's files). Run
+   `design guard` on that exact diff ([boundary.md](boundary.md)), and push
+   only when it passes; a refusal
    pushes nothing: the delivery carries `design.json` in the issue alone and its pictures by
    `--attach`, and fails without them ([`handoff-github`](../.agents/skills/handoff-github/SKILL.md) → The pictures).
 6. **A send after a reopen.** A request sent before, reopened by an admin and approved again
