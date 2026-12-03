@@ -5230,7 +5230,10 @@ ${full(`<li>The first live prototype: up to an hour; later ones are faster.</li>
     const redraw = closed(c) || locked(c) || protoDown(c) || !can("revise") || !(c.variants || []).length ? "" : `<button class="btn" data-act="revise">Redraw the options with all comments</button>`;
     // Sending to Slack happens once in a request's life: it waits here, and in the design workspace's bar.
     const slack = c.status === "feedback" && slackModes(c).length ? `<button class="btn" data-act="slack">Send to Slack…</button>` : "";
-    const items = slack + call + size + reopenSent + del + redraw + (locked(c) && can("request") ? `<button class="btn" data-adjust>New request from this…</button>` : "");
+    // An approval goes back while its spec is still on the Desk (docs/desk.md → Withdrawing an approval).
+    const withdraw = c.approved && !closed(c) && !c.spec?.sent && c.spec?.review !== "sent" && (c.overruled ? can("approve") : canApprove(c))
+      ? `<button class="btn" data-act="withdraw" title="Back to where it was approved, before the spec goes to developers">Withdraw approval…</button>` : "";
+    const items = slack + call + size + withdraw + reopenSent + del + redraw + (locked(c) && can("request") ? `<button class="btn" data-adjust>New request from this…</button>` : "");
     return items ? `<details class="more"><summary class="btn" aria-label="More">⋯</summary><div class="menu">${items}</div></details>` : "";
   }
   // Whose turn it is, said the same way in every state: Design Desk while it works or is about to,
@@ -7580,6 +7583,16 @@ ${full(`<li>The first live prototype: up to an hour; later ones are faster.</li>
       await refreshList(); renderDetail(); return;
     }
     const post = (note, more = {}) => api("POST", `/api/cards/${c.id}/actions`, { action: name, note, ...more });
+    // Withdrawing an approval stops the spec; a note on what the design misses becomes a change note.
+    if (name === "withdraw") {
+      const opt = (c.variants || []).find((v) => v.id === c.approved?.variant);
+      const r = await ask({ title: "Withdraw the approval?", body: `The request goes back to where it was approved${opt ? `, with **${opt.name}** as an option again` : ""}, and Design Desk stops writing its spec. The spec written so far is kept with the request's history; nothing has gone to developers.`,
+        ok: "Withdraw approval", note: opt ? `What does ${opt.name} miss? (optional: Design Desk draws its next version from it)` : "Why? (optional)", noteMax: NOTE_ROOM.ask,
+        send: (a) => api("POST", `/api/cards/${c.id}/withdraw`, { note: a.note }) });
+      if (!r) return;
+      toast(r.thread ? "Approval withdrawn. Your note is on the option, and Design Desk draws its next version." : "Approval withdrawn. The request is back where it was approved.");
+      await refreshList(); await openCard(c.id); return;
+    }
     // A request sent to developers reopens only knowingly: its approval goes, GitHub keeps what it got.
     if (name === "reopen" && c.status === "handed-off") {
       const r = await ask({ title: "Reopen a request sent to developers?", body: "It goes back to before the team's vote, with its design options; its approval goes and the design can change again. Its record on Designs closes; a new approval sends it again, with a new record. The issue or pull request on GitHub stays as it is: tell the developers there.", ok: "Reopen", send: () => post() });

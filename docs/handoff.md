@@ -6,6 +6,11 @@ exactly what the prototype changed, and what it could not change. **Nothing leav
 question.** What the Desk did not settle is asked and answered on the Desk, before the spec is
 sent; the developer or coding agent gets only answers.
 
+**A withdrawn approval stops it** ([desk.md](desk.md) → Withdrawing an approval): the store
+answers the item's spec or status write with 409 and has already ended the item. Write nothing
+more, remove only the files this run wrote under `/tmp/design-desk-r<n>`, and end the run's
+entry for it as skipped.
+
 ## Writing it
 
 1. Claim; set `status: spec`. Read the card whole: the request, triage, the impact, the

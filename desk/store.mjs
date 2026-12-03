@@ -1796,7 +1796,7 @@ export class Store {
     if (against.length) c.overruled = { by: person(who), at: this.clock(), decisions: against };
     else if (action === "approve") delete c.overruled;
     // Who approved, shown on the card; an approval For Developers says so (`small`).
-    if (action === "approve") c.approved = { by: person(who), at: this.clock(), small: Boolean(c.size?.small), ...(implement ? { implement: true } : {}), ...(aim ? { target: aim.target } : {}),
+    if (action === "approve") c.approved = { by: person(who), at: this.clock(), was: c.status, small: Boolean(c.size?.small), ...(implement ? { implement: true } : {}), ...(aim ? { target: aim.target } : {}),
       ...(shown ? { variant: shown.variant, version: shown.version } : (c.variants || []).some((v) => v.id === note) ? { variant: note } : {}) };
     // The approver sends the spec unread, as soon as it is written (docs/handoff.md → Review
     // before it goes); never a request from Slack, whose spec always waits for a person.
@@ -1902,6 +1902,38 @@ export class Store {
       return { card: c, inbox: item };
     }
     throw bad("unknown spec action");
+  }
+
+  // A person withdraws an approval while its spec is still on the Desk: the request goes back to
+  // where it was approved, a handoff at work stops, and what the design misses becomes a change
+  // note on the approved option (docs/desk.md → Withdrawing an approval).
+  withdrawApproval(cardId, who, note = "") {
+    const c = this.card(cardId);
+    if (who?.agent) throw forbidden("A person withdraws an approval.");
+    if (c.kind !== "request" || !c.approved) throw bad("This request is not approved.");
+    if (c.status === "handed-off" || c.spec?.sent || c.spec?.review === "sent") throw bad("The spec has gone to developers. Reopen the request to change its design.");
+    const may = can(who?.role, "approve") || can(who?.role, "skip") || (c.approved.small && DEVELOPERS.includes(who?.role) && !isAuthor(c, who));
+    if (!may) throw forbidden("Only the people who may approve this request withdraw its approval.");
+    if (c.overruled && !can(who?.role, "approve")) throw forbidden(`This design goes against ${c.overruled.decisions.join(", ")}, so a designer withdraws its approval, as a designer gave it.`);
+    const at = this.clock(), why = optText(note, 1000, "note"), was = c.approved;
+    for (const it of Object.values(this.db.inbox)) if (it.card === cardId && it.kind === "handoff" && it.state !== "done")
+      Object.assign(it, { state: "done", done_at: at, outcome: "stopped: approval withdrawn" });
+    for (const id of c.threads || []) {
+      const t = this.db.threads[id];
+      if (t?.kind === "asks" && t.step === "handoff" && t.state !== "resolved") Object.assign(t, { state: "resolved", needs_agent: false, resolved: { by: person(who), at } });
+    }
+    c.withdrawn = [...(c.withdrawn || []), { approved: was, ...(c.spec ? { spec: c.spec } : {}), by: person(who), at, ...(why ? { note: why } : {}) }].slice(-10);
+    for (const k of ["approved", "spec", "overruled", "vote_ended"]) delete c[k];
+    // Back to the step it was approved at; an approval from before 1.105.0 names none.
+    const options = (c.variants || []).length;
+    if (c.status === "spec") c.status = REQUEST_STATES.includes(was.was) && !["spec", "handed-off", "declined"].includes(was.was) ? was.was
+      : c.prototype?.state === "live" ? "testing" : options ? "feedback" : "triage";
+    if (c.status === "variants" && c.team_feedback?.state !== "open") c.team_feedback = { state: "waiting", since: at };
+    c.updated = at;
+    this.save();
+    const on = (c.variants || []).some((v) => v.id === was.variant) ? was.variant : null;
+    const note_ = why && on ? this.openThread(cardId, who, { kind: "change", text: why, anchor: { variant: on } }) : null;
+    return { card: c, ...(note_ ? { thread: note_.thread, inbox: note_.inbox } : {}) };
   }
 
   // A person hands the drawn options of a Desk request to the team: from here people vote and
@@ -2365,6 +2397,9 @@ export class Store {
     // stored origin counts too, so a write cannot rename it away, and the card is not handed
     // off before that send.
     // So does one from a pull request still open: the person picks a new issue or a comment on it.
+    // A withdrawn approval stops its handoff: a late write of that session finds no approval.
+    if (c?.kind === "request" && !c.approved && c.withdrawn?.length && ((fields.spec !== undefined && next.spec) || ["spec", "handed-off"].includes(fields.status)))
+      throw new DeskError(409, `${c.id}'s approval was withdrawn; its spec is no longer written (docs/handoff.md)`);
     const waits = [c?.origin, next.origin].some((o) => o?.channel === "slack") || Boolean(c && this.fromPr(c));
     if (waits && !c?.spec?.sent && ((fields.spec !== undefined && next.spec && (next.spec.review === "sent" || next.spec.sent)) || (next.status === "handed-off" && c?.status !== "handed-off")))
       throw bad("a request from Slack or from an open pull request waits for a person's Send to developers: write its spec with review \"draft\", and hand it off only after that send (docs/handoff.md step 3)");

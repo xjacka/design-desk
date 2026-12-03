@@ -313,6 +313,41 @@ test("the developer spec waits for a person: edit keeps every version, changes g
   assert.throws(() => s.specAction(card.id, alice, { action: "edit", text: "late" }), /already on its way|in progress|still/i);
 });
 
+// An approval is withdrawn while its spec is on the Desk (docs/desk.md → Withdrawing an approval).
+test("an approval is withdrawn before the spec goes: back to its step, the handoff stops, a note asks for the next version", () => {
+  const s = fresh();
+  const asset = s.addAsset({ kind: "variant", name: "v.html", contentType: "text/html", data: "<p>x</p>", encoding: "utf8" }).asset.id;
+  const { card, inbox: item } = s.createRequest(bob, { title: "Calmer header", problem: "Too loud." });
+  s.claim(item.id, "s1"); s.done(item.id, "s1", "triaged");
+  s.upsertCard({ id: card.id, status: "feedback", triage: { verdict: "design", reasons: ["Look only."] }, variants: [{ id: "v1", name: "Quiet", asset }, { id: "v2", name: "Bold", asset }] });
+  assert.throws(() => s.withdrawApproval(card.id, alice), /not approved/);
+  const ok = s.act(card.id, alice, "approve", "v2");
+  assert.equal(ok.card.approved.was, "variants", "the approval names the step it was given at: a Desk request waits at its options");
+  s.claim(ok.inbox.id, "s2");
+  const spec = s.addAsset({ kind: "spec", name: "spec.md", contentType: "text/markdown", data: "# Spec", encoding: "utf8" }).asset.id;
+  s.upsertCard({ id: card.id, status: "spec", spec: { asset: spec, review: "draft" } });
+  s.openThread(card.id, { agent: true }, { kind: "asks", step: "handoff", text: "Which error state?" });
+  assert.throws(() => s.withdrawApproval(card.id, bob), (e) => e.status === 403, "only who may approve");
+  assert.throws(() => s.withdrawApproval(card.id, { agent: true }), (e) => e.status === 403, "a person, never Design Desk");
+  const back = s.withdrawApproval(card.id, alice, "The empty state is missing.");
+  assert.equal(back.card.status, "variants", "back to where it was approved");
+  assert.equal(back.card.approved, undefined);
+  assert.equal(back.card.spec, undefined);
+  assert.deepEqual([back.card.withdrawn.length, back.card.withdrawn[0].spec.asset, back.card.withdrawn[0].approved.variant, back.card.withdrawn[0].note], [1, spec, "v2", "The empty state is missing."]);
+  assert.equal(inbox(s).open.concat(inbox(s).claimed).some((i) => i.id === ok.inbox.id), false, "the handoff stopped");
+  assert.equal(Object.values(s.db.threads).find((t) => t.kind === "asks").state, "resolved", "its question closed");
+  assert.deepEqual([back.thread.kind, back.thread.anchor.variant, back.inbox.kind], ["change", "v2", "revise"], "the note asks for the option's next version");
+  assert.throws(() => s.upsertCard({ id: card.id, status: "spec" }), (e) => e.status === 409, "a late write of the stopped handoff");
+  assert.throws(() => s.upsertCard({ id: card.id, spec: { asset: spec, review: "draft" } }), (e) => e.status === 409);
+  // Approved again and sent: from here only Reopen.
+  const again = s.act(card.id, alice, "approve", "v2");
+  s.claim(again.inbox.id, "s3");
+  s.upsertCard({ id: card.id, status: "spec", spec: { asset: spec, review: "draft" } });
+  s.done(again.inbox.id, "s3", "review");
+  s.specAction(card.id, alice, { action: "send" });
+  assert.throws(() => s.withdrawApproval(card.id, alice), /gone to developers/);
+});
+
 test("a spec for a request from Slack is sent only by a person, whatever spec_review says", () => {
   const s = fresh();
   const spec = () => s.addAsset({ kind: "spec", name: "spec.md", contentType: "text/markdown", data: "# Spec", encoding: "utf8" }).asset.id;
