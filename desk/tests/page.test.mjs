@@ -434,14 +434,14 @@ test("a viewer starts in simple mode; the switch in their menu shows it and keep
   await desk.waitForSelector("#nav [data-tab]");
   const tabs = () => desk.$$eval("#nav [data-tab]", (xs) => xs.map((x) => x.dataset.tab));
   assert.deepEqual((await tabs()).filter((k) => ["issues", "product"].includes(k)), [], "Issues and Product are hidden");
-  assert.equal(await desk.locator("#people-btn").isHidden(), true, "People in the menu under the name is hidden too");
+  assert.equal(await desk.$eval("#people-btn", (b) => b.hidden), true, "People in the menu under the name is hidden too");
   assert.equal(await desk.getAttribute("#simple", "aria-pressed"), "true", "the switch says it is on");
   assert.equal(await desk.locator("header > #simple").count(), 0, "the switch sits in the menu under the person's name");
   await desk.click("#me");
   await desk.click("#simple");
   assert.equal(await desk.getAttribute("#simple", "aria-pressed"), "false");
   assert.ok((await tabs()).includes("product"), "full mode shows them again");
-  assert.equal(await desk.locator("#people-btn").isHidden(), false, "People too");
+  assert.equal(await desk.$eval("#people-btn", (b) => b.hidden), false, "People too");
   await desk.waitForFunction(() => posts.some((p) => p.path === "/api/prefs"));
   assert.deepEqual(await desk.evaluate(() => posts.filter((p) => p.path === "/api/prefs").map((p) => JSON.parse(p.body))), [{ simple: false }], "saved for this person");
 }));
