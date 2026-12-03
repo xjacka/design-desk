@@ -270,7 +270,7 @@ test("For Developers: a lead developer moves it there, any developer but its aut
   assert.throws(() => s.act(card.id, { email: "gus@example.com", role: "guest" }, "approve"), (e) => e.status === 403);
   const ok = s.act(card.id, dana, "approve");
   assert.equal(ok.inbox.kind, "handoff");
-  assert.deepEqual(ok.card.approved, { by: { email: "dana@example.com", role: "developer" }, at: ok.card.approved.at, small: true });
+  assert.deepEqual(ok.card.approved, { by: { email: "dana@example.com", role: "developer" }, at: ok.card.approved.at, was: "feedback", small: true });
 
   s.act(card.id, alice, "close");
   assert.throws(() => s.setSize(card.id, lee, false), /closed/);
@@ -339,7 +339,8 @@ test("an approval is withdrawn before the spec goes: back to its step, the hando
   assert.deepEqual([back.thread.kind, back.thread.anchor.variant, back.inbox.kind], ["change", "v2", "revise"], "the note asks for the option's next version");
   assert.throws(() => s.upsertCard({ id: card.id, status: "spec" }), (e) => e.status === 409, "a late write of the stopped handoff");
   assert.throws(() => s.upsertCard({ id: card.id, spec: { asset: spec, review: "draft" } }), (e) => e.status === 409);
-  // Approved again and sent: from here only Reopen.
+  // Design Desk draws the next version, then it is approved again and sent: from here only Reopen.
+  s.claim(back.inbox.id, "s4"); s.done(back.inbox.id, "s4", "revised");
   const again = s.act(card.id, alice, "approve", "v2");
   s.claim(again.inbox.id, "s3");
   s.upsertCard({ id: card.id, status: "spec", spec: { asset: spec, review: "draft" } });
@@ -432,7 +433,7 @@ test("deciding straight away: a designer or lead developer approves without opti
   const ok = s.act(card.id, lee, "approve", "Use the grey header.");
   assert.equal(ok.inbox.kind, "handoff");
   assert.equal(ok.inbox.note, "Use the grey header.");
-  assert.deepEqual(ok.card.approved, { by: { email: "lee@example.com", role: "lead-developer" }, at: ok.card.approved.at, small: false });
+  assert.deepEqual(ok.card.approved, { by: { email: "lee@example.com", role: "lead-developer" }, at: ok.card.approved.at, was: "triage", small: false });
 
   const other = s.createRequest(bob, { title: "Louder badge", problem: "Hard to see." }).card;
   const asset = s.addAsset({ kind: "variant", name: "v1", contentType: "text/html", data: Buffer.from("<b>x</b>").toString("base64") }).asset.id;
