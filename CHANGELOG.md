@@ -7,6 +7,26 @@ why lives in the PR and commit history, not here. Consumed by the version check
 ([docs/persistence.md](docs/persistence.md) → **Definition version & upgrade**);
 authoring rules: [docs/self-modification.md](docs/self-modification.md) §12.
 
+## 1.105.0 — 2026-12-03
+
+**Upgrade:**
+1. Restart the Desk server ([desk.md](docs/desk.md) → Server) and republish the page
+   ([desk.md](docs/desk.md) → Publishing the page):
+   - a dialog's note holds what the server keeps of it ([desk-page.md](docs/desk-page.md) → The page);
+   - **Withdraw approval…** under ⋯ until the spec goes ([desk.md](docs/desk.md) → Withdrawing an
+     approval); an approval from now on names the step it was given at (`approved.was`), an older
+     one goes back to its testing or feedback;
+   - the store refuses a spec sent or a handoff while Design Desk's question is open, `auto_send`
+     included ([handoff.md](docs/handoff.md) → Review before it goes);
+   - a request lists the pull requests that build it, and a change's differences from the
+     approved design are accepted as built one by one ([desk-page.md](docs/desk-page.md) → Being
+     built, [watch.md](docs/watch.md) step 11: `design_check.via`, `not_builds`).
+   No data migration: a card without the new fields reads as before.
+2. The handoff bundle goes only on its own `design-desk/r<n>-handoff` branch, never on the
+   prototype's, and `design guard` refuses it beside the product's files ([handoff.md](docs/handoff.md)
+   step 5). **Operator-only:** a prototype branch pushed before 1.105.0 may still hold
+   `handoff/R-<n>/`; tell its developers to drop that folder before they merge it.
+
 ## 1.104.2 — 2026-12-03
 
 **Upgrade:**

@@ -6,6 +6,11 @@ exactly what the prototype changed, and what it could not change. **Nothing leav
 question.** What the Desk did not settle is asked and answered on the Desk, before the spec is
 sent; the developer or coding agent gets only answers.
 
+**A withdrawn approval stops it** ([desk.md](desk.md) → Withdrawing an approval): the store
+answers the item's spec or status write with 409 and has already ended the item. Write nothing
+more, remove only the files this run wrote under `/tmp/design-desk-r<n>`, and end the run's
+entry for it as skipped.
+
 ## Writing it
 
 1. Claim; set `status: spec`. Read the card whole: the request, triage, the impact, the
@@ -75,7 +80,7 @@ steps (**Approved** → **Spec written** → **Sent to developers**, Send a pers
 Approve), its state word (*Spec draft — read it, then send*), and Approve's words (the spec waits on the
 Desk; nothing goes to developers until **Send to developers**).
 Nothing leaves the Desk until a person sends it (`spec_review`, default `enabled`; `disabled`, or the card's `approved.auto_send`
-→ go straight on to step 5 as an issue for developers, never for a request with a Slack `origin` or one from a pull request still open (the card's `from_pr`), and never past an open question of step 4). After step 4 with no open question: keep `status: spec`,
+→ go straight on to step 5 as an issue for developers, never for a request with a Slack `origin` or one from a pull request still open (the card's `from_pr`), and never past an open question of step 4: the store refuses a sent spec or `handed-off` while one is open, 409). After step 4 with no open question: keep `status: spec`,
 `done --outcome review` and stop. On the
 card the people who may approve it read the spec, and:
 - **Edit the spec** — their text becomes the newest version (`spec.history` keeps the others);
@@ -118,9 +123,12 @@ form, upload it with `review: "draft"` and the new `target`, `done --outcome rev
    prototype's branch and patch), `mockup.html` (the approved option, the exact reference),
    `states/` and `shots/` (each state alone), `pictures/` (the spec's pictures, its lines pointing at them). Look at `design.json`: every element has its
    states, every acceptance line names something on the screens. With `prototype_remote` set,
-   commit the folder as `handoff/R-<n>/` on the request's `design-desk/` branch (the
-   prototype's, else `design-desk/r<n>-handoff` from the default branch), run `design guard`
-   on that exact diff ([boundary.md](boundary.md)), and push only when it passes; a refusal
+   commit the folder as `handoff/R-<n>/` on `design-desk/r<n>-handoff`, the bundle's own branch
+   from the default branch (a send after a reopen adds its commit on top), **never on the
+   prototype's branch**: a developer merges that one, and the bundle must not ride into the
+   product with it (`design guard` refuses the bundle beside the product's files). Run
+   `design guard` on that exact diff ([boundary.md](boundary.md)), and push
+   only when it passes; a refusal
    pushes nothing: the delivery carries `design.json` in the issue alone and its pictures by
    `--attach`, and fails without them ([`handoff-github`](../.agents/skills/handoff-github/SKILL.md) → The pictures).
 6. **A send after a reopen.** A request sent before, reopened by an admin and approved again

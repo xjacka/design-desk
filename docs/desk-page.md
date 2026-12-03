@@ -104,6 +104,8 @@ worklist does not need it; what a run does on the Desk is in [desk.md](desk.md).
   viewer can make, and each usual one they cannot, greyed, with why not and who can.
   A dialog with something typed, picked or added in it asks before Escape or a click outside
   closes it (its Cancel closes it at once); a picture dropped on it is added as if chosen.
+  A dialog's note holds as much as the server keeps of that note, never less; once four fifths
+  of it is used, a line under the box says how many characters are left.
   The browser's Back leaves the Desk: every view keeps the menu or its own way back on
   screen while it scrolls (the list beside an open item, or its back bar where the list hides
   on a narrow screen; the presentation's Exit, a picture's Close).
@@ -306,6 +308,17 @@ the decisions, then the requests. Each row reads as a list's row — its title
 pictures right under it, before and after side by side as on its own page (the list's `shots`: its
 first pair with both, else its first picture as the after). The texts stay on the change's page.
 **← History** closes the period.
+
+## Being built
+
+A request whose approved design a pull request builds lists each one under its state line,
+newest first (`built_by`: a change whose `design_check` names the request, or whose pull request
+is its spec's): its title and PR number, **Open**, **Merged** or **Closed**, and how Design Desk
+compared it — **Not compared yet**, **✓ As designed**, **⚠ n differences to settle**, or
+**✓ Accepted as built** once every difference is ([watch.md](watch.md) → Approved design). A
+link found only from the files it touches says so. On the change, each difference has **Accept
+as built** (then the chip and Undo), and such a link **Not this design**, for whoever may mark
+it handled.
 
 ## How it looks today
 

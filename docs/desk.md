@@ -389,6 +389,19 @@ type; its dialog asks which options carry over (the approved one ticked) and how
 to draw besides (none by default). Comments,
 votes, the presentation, every state of an element and the spec's own review stay open.
 
+### Withdrawing an approval
+
+Until the spec goes to developers, whoever may approve the request (a designer alone when it
+went against a decision in force) takes an approval back: **Withdraw approval…** under ⋯,
+behind a confirmation with an optional note on what the design misses (`POST
+/api/cards/<id>/withdraw`). The request returns to the step it was approved at
+(`approved.was`; an approval from before 1.105.0: a live prototype's testing, else feedback),
+the approval and the spec written so far move into `withdrawn` (the newest 10), and an open
+`handoff` item is done as `stopped: approval withdrawn` with its open questions resolved. A
+late spec or `spec`/`handed-off` status write of that session is refused (409). The note becomes
+a change note on the approved option, so Design Desk draws its next version from it. Once the
+spec is sent, only Reopen remains.
+
 ### Deleting a request
 
 A designer, a PM or an admin (`close`) deletes a closed request for good from its **⋯** menu:

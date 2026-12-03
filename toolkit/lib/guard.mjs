@@ -93,6 +93,11 @@ export function judge(changes, profile, readSide) {
     if (next.size === pres.size) break;
     pres = next;
   }
+  // The handoff bundle has a branch of its own (docs/handoff.md step 5): beside the product's
+  // files it would reach the product with the prototype, so the bundle's files are refused there.
+  const bundle = (p) => /^handoff\/R-\d+\//.test(p);
+  if (files.some((f) => bundle(f.path)) && files.some((f) => !bundle(f.path)))
+    files = files.map((f) => (bundle(f.path) ? { ...f, verdict: "denied", issues: [`${f.path}: the handoff bundle goes on its own design-desk/r<n>-handoff branch, never beside the product's files`] } : f));
   const bad = files.filter((f) => ["denied", "logic", "removed"].includes(f.verdict));
   const counts = files.reduce((m, f) => (m[f.verdict] = (m[f.verdict] || 0) + 1, m), {});
   return {

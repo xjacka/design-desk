@@ -270,7 +270,7 @@ test("For Developers: a lead developer moves it there, any developer but its aut
   assert.throws(() => s.act(card.id, { email: "gus@example.com", role: "guest" }, "approve"), (e) => e.status === 403);
   const ok = s.act(card.id, dana, "approve");
   assert.equal(ok.inbox.kind, "handoff");
-  assert.deepEqual(ok.card.approved, { by: { email: "dana@example.com", role: "developer" }, at: ok.card.approved.at, small: true });
+  assert.deepEqual(ok.card.approved, { by: { email: "dana@example.com", role: "developer" }, at: ok.card.approved.at, was: "feedback", small: true });
 
   s.act(card.id, alice, "close");
   assert.throws(() => s.setSize(card.id, lee, false), /closed/);
@@ -311,6 +311,61 @@ test("the developer spec waits for a person: edit keeps every version, changes g
   const sent = s.specAction(card.id, alice, { action: "send" });
   assert.deepEqual([sent.inbox.kind, sent.inbox.scope, sent.card.spec.review], ["handoff", "deliver", "sent"]);
   assert.throws(() => s.specAction(card.id, alice, { action: "edit", text: "late" }), /already on its way|in progress|still/i);
+});
+
+// An approval is withdrawn while its spec is on the Desk (docs/desk.md → Withdrawing an approval).
+test("an approval is withdrawn before the spec goes: back to its step, the handoff stops, a note asks for the next version", () => {
+  const s = fresh();
+  const asset = s.addAsset({ kind: "variant", name: "v.html", contentType: "text/html", data: "<p>x</p>", encoding: "utf8" }).asset.id;
+  const { card, inbox: item } = s.createRequest(bob, { title: "Calmer header", problem: "Too loud." });
+  s.claim(item.id, "s1"); s.done(item.id, "s1", "triaged");
+  s.upsertCard({ id: card.id, status: "feedback", triage: { verdict: "design", reasons: ["Look only."] }, variants: [{ id: "v1", name: "Quiet", asset }, { id: "v2", name: "Bold", asset }] });
+  assert.throws(() => s.withdrawApproval(card.id, alice), /not approved/);
+  const ok = s.act(card.id, alice, "approve", "v2");
+  assert.equal(ok.card.approved.was, "variants", "the approval names the step it was given at: a Desk request waits at its options");
+  s.claim(ok.inbox.id, "s2");
+  const spec = s.addAsset({ kind: "spec", name: "spec.md", contentType: "text/markdown", data: "# Spec", encoding: "utf8" }).asset.id;
+  s.upsertCard({ id: card.id, status: "spec", spec: { asset: spec, review: "draft" } });
+  s.openThread(card.id, { agent: true }, { kind: "asks", step: "handoff", text: "Which error state?" });
+  assert.throws(() => s.withdrawApproval(card.id, bob), (e) => e.status === 403, "only who may approve");
+  assert.throws(() => s.withdrawApproval(card.id, { agent: true }), (e) => e.status === 403, "a person, never Design Desk");
+  const back = s.withdrawApproval(card.id, alice, "The empty state is missing.");
+  assert.equal(back.card.status, "variants", "back to where it was approved");
+  assert.equal(back.card.approved, undefined);
+  assert.equal(back.card.spec, undefined);
+  assert.deepEqual([back.card.withdrawn.length, back.card.withdrawn[0].spec.asset, back.card.withdrawn[0].approved.variant, back.card.withdrawn[0].note], [1, spec, "v2", "The empty state is missing."]);
+  assert.equal(inbox(s).open.concat(inbox(s).claimed).some((i) => i.id === ok.inbox.id), false, "the handoff stopped");
+  assert.equal(Object.values(s.db.threads).find((t) => t.kind === "asks").state, "resolved", "its question closed");
+  assert.deepEqual([back.thread.kind, back.thread.anchor.variant, back.inbox.kind], ["change", "v2", "revise"], "the note asks for the option's next version");
+  assert.throws(() => s.upsertCard({ id: card.id, status: "spec" }), (e) => e.status === 409, "a late write of the stopped handoff");
+  assert.throws(() => s.upsertCard({ id: card.id, spec: { asset: spec, review: "draft" } }), (e) => e.status === 409);
+  // Design Desk draws the next version, then it is approved again and sent: from here only Reopen.
+  s.claim(back.inbox.id, "s4"); s.done(back.inbox.id, "s4", "revised");
+  const again = s.act(card.id, alice, "approve", "v2");
+  s.claim(again.inbox.id, "s3");
+  s.upsertCard({ id: card.id, status: "spec", spec: { asset: spec, review: "draft" } });
+  s.done(again.inbox.id, "s3", "review");
+  s.specAction(card.id, alice, { action: "send" });
+  assert.throws(() => s.withdrawApproval(card.id, alice), /gone to developers/);
+});
+
+// Nothing leaves with an open question (docs/handoff.md, step 4), a spec sent unread included.
+test("a spec sent unread waits while Design Desk's question about it is open", () => {
+  const s = fresh();
+  const { card, inbox: item } = s.createRequest(bob, { title: "Calmer header", problem: "Too loud." });
+  s.claim(item.id, "s1"); s.done(item.id, "s1", "triaged");
+  s.upsertCard({ id: card.id, status: "feedback", triage: { verdict: "design", reasons: ["Look only."] } });
+  const ok = s.act(card.id, alice, "approve", "", { autoSend: true });
+  assert.equal(ok.card.approved.auto_send, true);
+  s.claim(ok.inbox.id, "s2");
+  const spec = s.addAsset({ kind: "spec", name: "spec.md", contentType: "text/markdown", data: "# Spec", encoding: "utf8" }).asset.id;
+  s.upsertCard({ id: card.id, status: "spec", spec: { asset: spec, review: "draft" } });
+  const q = s.openThread(card.id, { agent: true }, { kind: "asks", step: "handoff", text: "Which error state?" }).thread;
+  assert.throws(() => s.upsertCard({ id: card.id, spec: { asset: spec, review: "sent", sent: { by: { agent: true }, at: new Date().toISOString() } } }), (e) => e.status === 409 && /open question/.test(e.message));
+  assert.throws(() => s.upsertCard({ id: card.id, status: "handed-off" }), (e) => e.status === 409);
+  s.reply(q.id, alice, "The inline one.");
+  s.upsertCard({ id: card.id, spec: { asset: spec, review: "sent", sent: { by: { agent: true }, at: new Date().toISOString() } } });
+  assert.equal(s.upsertCard({ id: card.id, status: "handed-off" }).card.status, "handed-off", "answered, it goes");
 });
 
 test("a spec for a request from Slack is sent only by a person, whatever spec_review says", () => {
@@ -378,7 +433,7 @@ test("deciding straight away: a designer or lead developer approves without opti
   const ok = s.act(card.id, lee, "approve", "Use the grey header.");
   assert.equal(ok.inbox.kind, "handoff");
   assert.equal(ok.inbox.note, "Use the grey header.");
-  assert.deepEqual(ok.card.approved, { by: { email: "lee@example.com", role: "lead-developer" }, at: ok.card.approved.at, small: false });
+  assert.deepEqual(ok.card.approved, { by: { email: "lee@example.com", role: "lead-developer" }, at: ok.card.approved.at, was: "triage", small: false });
 
   const other = s.createRequest(bob, { title: "Louder badge", problem: "Hard to see." }).card;
   const asset = s.addAsset({ kind: "variant", name: "v1", contentType: "text/html", data: Buffer.from("<b>x</b>").toString("base64") }).asset.id;
@@ -2038,6 +2093,35 @@ test("a shipped change read against its approved design: what differs waits for 
   assert.deepEqual([row.design_check.verdict, row.attention.level, row.attention.reasons.includes(`Differs from the approved design ${card.id}`)], ["differs", "designer", true]);
   s.upsertCard({ id: ch.id, design_check: null });
   assert.equal(s.listCards({ kind: "change" })[0].design_check, null);
+});
+
+// A change that builds an approved design is settled per difference (docs/watch.md → Approved
+// design); the request lists it under Being built (docs/desk-page.md → Being built).
+test("a change building an approved design: differences settled one by one, a link from files taken back", () => {
+  const s = fresh();
+  const a = s.addAsset({ kind: "variant", contentType: "text/html", data: Buffer.from("<p>A</p>").toString("base64") }).asset.id;
+  const { card } = s.createRequest(alice, { title: "Daily limits", problem: "People do not see the limit." });
+  s.upsertCard({ id: card.id, triage: { verdict: "design" }, status: "feedback", variants: [{ id: "v1", name: "Limits", asset: a }] });
+  s.act(card.id, alice, "approve", "v1");
+  const check = (differences) => ({ request: card.id, verdict: "differs", via: "files", differences });
+  const { card: ch } = s.upsertCard({ kind: "change", title: "Limits shipped", source: { repo: "acme/widgets", pr: 45, url: "https://github.com/acme/widgets/pull/45" },
+    design_check: check([{ element: "Bar", what: "It stays grey." }, { element: "Label", what: "It is shorter." }]) });
+  assert.equal(ch.design_check.via, "files");
+  assert.deepEqual(s.getCard(card.id).built_by.map((x) => [x.id, x.pr, x.state, x.verdict, x.differences, x.accepted, x.via]), [[ch.id, 45, "open", "differs", 2, 0, "files"]]);
+  assert.throws(() => s.settleBuild(ch.id, bob, { action: "accept", element: "Bar" }), (e) => e.status === 403, "a designer's call");
+  assert.throws(() => s.settleBuild(ch.id, alice, { action: "accept", element: "Nope" }), /not on this change/);
+  s.settleBuild(ch.id, alice, { action: "accept", element: "Bar" });
+  assert.equal(s.getCard(card.id).built_by[0].accepted, 1);
+  s.upsertCard({ id: ch.id, design_check: check([{ element: "bar", what: "Still grey." }, { element: "Label", what: "It is shorter." }]) });
+  assert.equal(s.card(ch.id).design_check.differences[0].accepted.by.email, "alice@example.com", "a rewrite keeps what a person accepted");
+  s.settleBuild(ch.id, alice, { action: "unaccept", element: "bar" });
+  assert.equal(s.card(ch.id).design_check.differences[0].accepted, undefined);
+  s.settleBuild(ch.id, alice, { action: "not-this" });
+  assert.equal(s.card(ch.id).design_check, null);
+  assert.deepEqual(s.getCard(card.id).built_by, [], "off the request's Being built");
+  assert.throws(() => s.upsertCard({ id: ch.id, design_check: check([{ element: "Bar", what: "Grey." }]) }), (e) => e.status === 409, "compared with it no more");
+  const { card: named } = s.upsertCard({ kind: "change", title: "Limits, named", source: { repo: "acme/widgets", pr: 46 }, design_check: { request: card.id, verdict: "matches" } });
+  assert.throws(() => s.settleBuild(named.id, alice, { action: "not-this" }), /names the design/, "a link the pull request names stays");
 });
 
 test("an item read against its frame in Figma: what differs, how much, each side; a request names its option", () => {
