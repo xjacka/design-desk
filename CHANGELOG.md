@@ -27,6 +27,13 @@ authoring rules: [docs/self-modification.md](docs/self-modification.md) §12.
    step 5). **Operator-only:** a prototype branch pushed before 1.105.0 may still hold
    `handoff/R-<n>/`; tell its developers to drop that folder before they merge it.
 
+## 1.104.2 — 2026-12-03
+
+**Upgrade:**
+1. Republish the page ([desk.md](docs/desk.md) → Publishing the page): **People** moves from
+   the top menu into the menu under the person's name, below How it works and above Settings.
+   No server change, no data migration.
+
 ## 1.104.1 — 2026-11-24
 
 **Upgrade:**
