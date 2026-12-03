@@ -309,6 +309,17 @@ pictures right under it, before and after side by side as on its own page (the l
 first pair with both, else its first picture as the after). The texts stay on the change's page.
 **← History** closes the period.
 
+## Being built
+
+A request whose approved design a pull request builds lists each one under its state line,
+newest first (`built_by`: a change whose `design_check` names the request, or whose pull request
+is its spec's): its title and PR number, **Open**, **Merged** or **Closed**, and how Design Desk
+compared it — **Not compared yet**, **✓ As designed**, **⚠ n differences to settle**, or
+**✓ Accepted as built** once every difference is ([watch.md](watch.md) → Approved design). A
+link found only from the files it touches says so. On the change, each difference has **Accept
+as built** (then the chip and Undo), and such a link **Not this design**, for whoever may mark
+it handled.
+
 ## How it looks today
 
 A request's screen as it is in the product (`now`, [requests.md](requests.md) → How it looks

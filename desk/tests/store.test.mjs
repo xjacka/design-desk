@@ -2094,6 +2094,35 @@ test("a shipped change read against its approved design: what differs waits for 
   assert.equal(s.listCards({ kind: "change" })[0].design_check, null);
 });
 
+// A change that builds an approved design is settled per difference (docs/watch.md → Approved
+// design); the request lists it under Being built (docs/desk-page.md → Being built).
+test("a change building an approved design: differences settled one by one, a link from files taken back", () => {
+  const s = fresh();
+  const a = s.addAsset({ kind: "variant", contentType: "text/html", data: Buffer.from("<p>A</p>").toString("base64") }).asset.id;
+  const { card } = s.createRequest(alice, { title: "Daily limits", problem: "People do not see the limit." });
+  s.upsertCard({ id: card.id, triage: { verdict: "design" }, status: "feedback", variants: [{ id: "v1", name: "Limits", asset: a }] });
+  s.act(card.id, alice, "approve", "v1");
+  const check = (differences) => ({ request: card.id, verdict: "differs", via: "files", differences });
+  const { card: ch } = s.upsertCard({ kind: "change", title: "Limits shipped", source: { repo: "acme/widgets", pr: 45, url: "https://github.com/acme/widgets/pull/45" },
+    design_check: check([{ element: "Bar", what: "It stays grey." }, { element: "Label", what: "It is shorter." }]) });
+  assert.equal(ch.design_check.via, "files");
+  assert.deepEqual(s.getCard(card.id).built_by.map((x) => [x.id, x.pr, x.state, x.verdict, x.differences, x.accepted, x.via]), [[ch.id, 45, "open", "differs", 2, 0, "files"]]);
+  assert.throws(() => s.settleBuild(ch.id, bob, { action: "accept", element: "Bar" }), (e) => e.status === 403, "a designer's call");
+  assert.throws(() => s.settleBuild(ch.id, alice, { action: "accept", element: "Nope" }), /not on this change/);
+  s.settleBuild(ch.id, alice, { action: "accept", element: "Bar" });
+  assert.equal(s.getCard(card.id).built_by[0].accepted, 1);
+  s.upsertCard({ id: ch.id, design_check: check([{ element: "bar", what: "Still grey." }, { element: "Label", what: "It is shorter." }]) });
+  assert.equal(s.card(ch.id).design_check.differences[0].accepted.by.email, "alice@example.com", "a rewrite keeps what a person accepted");
+  s.settleBuild(ch.id, alice, { action: "unaccept", element: "bar" });
+  assert.equal(s.card(ch.id).design_check.differences[0].accepted, undefined);
+  s.settleBuild(ch.id, alice, { action: "not-this" });
+  assert.equal(s.card(ch.id).design_check, null);
+  assert.deepEqual(s.getCard(card.id).built_by, [], "off the request's Being built");
+  assert.throws(() => s.upsertCard({ id: ch.id, design_check: check([{ element: "Bar", what: "Grey." }]) }), (e) => e.status === 409, "compared with it no more");
+  const { card: named } = s.upsertCard({ kind: "change", title: "Limits, named", source: { repo: "acme/widgets", pr: 46 }, design_check: { request: card.id, verdict: "matches" } });
+  assert.throws(() => s.settleBuild(named.id, alice, { action: "not-this" }), /names the design/, "a link the pull request names stays");
+});
+
 test("an item read against its frame in Figma: what differs, how much, each side; a request names its option", () => {
   const s = fresh();
   const pic = s.addAsset({ kind: "image", contentType: "image/png", data: Buffer.from("png").toString("base64") }).asset.id;

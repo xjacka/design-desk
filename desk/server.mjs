@@ -326,6 +326,8 @@ async function viewerRoute(req, res, url, who) {
   if (m === "POST" && p[1] === "cards" && p[3] === "built") { need("built"); return send(res, 200, store.markBuilt(p[2], actor, b.built !== false)); }
   if (m === "POST" && p[1] === "cards" && p[3] === "handled") { if (!can(who.deskRole, "handle-small", s.prototypeRoles)) need("handle"); return send(res, 200, store.handle(p[2], actor, b.handled !== false, { approve: b.approve === true })); }
   // A difference from Figma taken off an item's table, or brought back (docs/desk.md → Differences from Figma).
+  // A difference from the approved design accepted as built, or a guessed link taken back (docs/watch.md → Approved design).
+  if (m === "POST" && p[1] === "cards" && p[3] === "build-settle") { if (!can(who.deskRole, "handle-small", s.prototypeRoles)) need("handle"); return send(res, 200, store.settleBuild(p[2], actor, { action: String(b.action || ""), element: typeof b.element === "string" ? b.element : "" })); }
   if (m === "POST" && p[1] === "cards" && p[3] === "figma-close") { need("handle"); if (!s.figma) throw new DeskError(400, "Figma is not connected to this Desk yet."); return send(res, 200, store.closeFigma(p[2], actor, b.on !== false)); }
   if (m === "POST" && (p[1] === "cards" || p[1] === "decisions") && p[3] === "figma-dismiss") { need("handle"); if (!s.figma) throw new DeskError(400, "Figma is not connected to this Desk yet."); return send(res, 200, store.dismissFigma(p[2], actor, b.part, b.on !== false)); }
   if (m === "POST" && p[1] === "cards" && p[3] === "threads") {

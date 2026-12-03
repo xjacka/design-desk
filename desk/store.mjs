@@ -668,7 +668,7 @@ export class Store {
     // Each decision the card cites, with its words and whether it is still in force.
     const cited = Object.fromEntries([...(c.decisions || []), ...(c.impact?.decisions || []).map((x) => x.id).filter(Boolean), ...shapedBy(c)]
       .map((id) => { const d = own(this.db.decisions, id); return [id, { text: d?.text || "", status: d?.status || "revoked" }]; }));
-    return { ...c, conflicts, cited, attention: this.attentionOf(c), ...(["request", "change", "issue"].includes(c.kind) ? { for: this.forOf(c) } : {}), ...(c.kind === "request" ? { from_pr: this.fromPr(c), from_issue: this.fromIssue(c) } : {}), designed: this.designedOf(c), sent_card: this.sentCardOf(c), builds: this.buildsOf(c), threads: (c.threads || []).map((t) => this.db.threads[t]).filter((t) => sees(t, viewer)), waiting: this.waitingFor(c.id, viewer) };
+    return { ...c, conflicts, cited, attention: this.attentionOf(c), ...(["request", "change", "issue"].includes(c.kind) ? { for: this.forOf(c) } : {}), ...(c.kind === "request" ? { from_pr: this.fromPr(c), from_issue: this.fromIssue(c), built_by: this.builtBy(c) } : {}), designed: this.designedOf(c), sent_card: this.sentCardOf(c), builds: this.buildsOf(c), threads: (c.threads || []).map((t) => this.db.threads[t]).filter((t) => sees(t, viewer)), waiting: this.waitingFor(c.id, viewer) };
   }
 
   // The ids of a request's shared parts (docs/requests.md → The same elements in every option). The
@@ -720,12 +720,7 @@ export class Store {
     const approving = on && approve && c.kind === "change" && Boolean(c.source?.pr) && !c.source?.merged_at && c.status !== "archived" && !(gh?.state && !/^open$/i.test(gh.state));
     if (approve && !approving) throw bad("Only a change whose pull request is open is approved.");
     if (!["change", "issue"].includes(c.kind)) throw bad("only a change or an issue is marked handled");
-    // A lead developer marks a change For Developers handled; one that goes against a decision
-    // in force stays a designer's (docs/desk.md → For Developers or For Designers).
-    if (!who?.agent && !can(who?.role, "handle")) {
-      if (!can(who?.role, "handle-small") || this.forOf(c) !== "developers") throw forbidden("Only designers can mark this handled. A lead developer marks a change or an issue For Developers handled.");
-      if (this.activeConflicts(c).length) throw forbidden(`This ${c.kind} goes against a decision in force: a designer marks it handled.`);
-    }
+    this.mayHandle(c, who);
     // An issue keeps its status, which its run sets: handled only takes it off the Desk's lists
     // and out of drawing (docs/issues.md → On the Desk).
     if (c.kind === "issue") { if (on) c.handled = { by: person(who), at: this.clock() }; else delete c.handled; }
@@ -739,6 +734,52 @@ export class Store {
     if (c.kind === "change" && ["failing", "passing"].includes(c.ci?.state)) this.pendingOrNew("ci", c.id, who, on ? "Marked handled: pass the check." : "Marked not handled: hold the check again.");
     this.save();
     return { card: c };
+  }
+
+  // A lead developer marks a change For Developers handled; one that goes against a decision
+  // in force stays a designer's (docs/desk.md → For Developers or For Designers).
+  mayHandle(c, who) {
+    if (who?.agent || can(who?.role, "handle")) return;
+    if (!can(who?.role, "handle-small") || this.forOf(c) !== "developers") throw forbidden("Only designers can mark this handled. A lead developer marks a change or an issue For Developers handled.");
+    if (this.activeConflicts(c).length) throw forbidden(`This ${c.kind} goes against a decision in force: a designer marks it handled.`);
+  }
+
+  // Whoever marks a change handled settles what it does otherwise than the approved design it
+  // builds (docs/watch.md → Approved design): a difference accepted as built, or that taken back;
+  // a change linked to the design only by the files it touches said not to build it.
+  settleBuild(cardId, who, { action, element = "" } = {}) {
+    const c = this.card(cardId), k = c.design_check;
+    if (who?.agent) throw forbidden("A person settles how a change builds a design.");
+    if (c.kind !== "change" || !k) throw bad("This change is not compared with an approved design.");
+    this.mayHandle(c, who);
+    const at = this.clock();
+    if (action === "not-this") {
+      if (k.via !== "files") throw bad("This change names the design it builds; only a link found from its files is taken back.");
+      c.not_builds = [...new Set([...(c.not_builds || []), k.request])].slice(-20);
+      c.design_check = null;
+    } else if (action === "accept" || action === "unaccept") {
+      const d = k.differences.find((x) => x.element === String(element));
+      if (!d) throw bad("That difference is not on this change.");
+      if (action === "accept") d.accepted = { by: person(who), at }; else delete d.accepted;
+    } else throw bad("unknown action");
+    c.updated = at;
+    this.save();
+    return { card: c };
+  }
+
+  // The changes that build a request's approved design, newest first, as Design Desk compared
+  // each (docs/desk-page.md → Being built).
+  builtBy(r) {
+    if (r.kind !== "request") return [];
+    const index = this.buildsIndex();
+    return Object.values(this.db.cards).filter((x) => x.kind === "change" && (x.design_check?.request === r.id || this.buildsOf(x, index)?.card === r.id))
+      .sort((a, b) => String(b.updated).localeCompare(String(a.updated))).slice(0, 20).map((x) => {
+        const gh = x.source?.pr ? own(this.db.github, issueKey(x.source.url) || (x.source.repo ? `${String(x.source.repo).toLowerCase()}#${x.source.pr}` : "")) : null;
+        const k = x.design_check?.request === r.id ? x.design_check : null;
+        return { id: x.id, title: x.title, pr: x.source?.pr || null, url: x.source?.url || null,
+          state: x.source?.merged_at ? "merged" : x.status === "archived" || (gh?.state && !/^open$/i.test(gh.state)) ? "closed" : "open",
+          verdict: k?.verdict || null, via: k?.via || "link", differences: k ? k.differences.length : 0, accepted: k ? k.differences.filter((d) => d.accepted).length : 0 };
+      });
   }
 
   // A developer marks an approved design built, or takes it back (docs/desk-page.md → Designs).
@@ -2314,7 +2355,13 @@ export class Store {
       // A shipped change read against the approved design it builds (docs/watch.md → Approved design).
       else if (k === "design_check") {
         if (next.kind !== "change") throw bad("design_check belongs to a change card");
-        next.design_check = fields.design_check === null ? null : cleanDesignCheck(fields.design_check, this.db.cards, this.db.assets, this.clock());
+        const dc = fields.design_check === null ? null : cleanDesignCheck(fields.design_check, this.db.cards, this.db.assets, this.clock());
+        // A person said this change does not build that design: it is compared with it no more.
+        if (dc && (next.not_builds || []).includes(dc.request)) throw new DeskError(409, `a person said this change does not build ${dc.request} (docs/watch.md → Approved design)`);
+        // A difference a person accepted as built stays accepted while the same element still differs.
+        const was = dc && c?.design_check?.request === dc.request ? c.design_check.differences : [];
+        if (dc) dc.differences = dc.differences.map((d) => { const old = was.find((x) => x.accepted && partKey(x.element) === partKey(d.element)); return old ? { ...d, accepted: old.accepted } : d; });
+        next.design_check = dc;
       }
       // Where the search for a screen's or an element's frame in Figma stands, so it runs once
       // (the figma skill → Finding the frame); null: search again.
@@ -3419,6 +3466,8 @@ function cleanDesignCheck(o, cards, assets, at) {
   const pic = (id, name) => { if (id == null) return null; if (!own(assets, id)?.contentType?.startsWith("image/")) throw bad(`design_check: ${name} must be an uploaded picture`); return id; };
   return { request: r.id, variant: optText(o.variant, 20, "variant") || r.approved.variant || null, version: Number.isInteger(o.version) ? o.version : r.approved.version || null,
     verdict: o.verdict, summary: optText(o.summary, 400, "summary"), at,
+    // How the watch found that the change builds it: a link it names, or only the files it touches.
+    via: o.via === "files" ? "files" : "link",
     differences: list.map((x, i) => {
       const card = x.card == null || x.card === "" ? null : String(x.card);
       if (card && own(cards, card)?.kind !== "element") throw bad(`design_check difference ${i + 1}: ${card} is not an element`);

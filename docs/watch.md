@@ -132,6 +132,11 @@ steps say; the decision notes of step 4 are always yours to read.
     in one sentence, `card` its design catalog card (`in_catalog`, by element), `design` and `shipped` a
     picture of it in each (`design shot --element`, `--kind image`). Copy, spacing, colour and
     a missing state count; sample data does not. `differs` waits for a designer.
+    Linked only by the `file` it touches: add `via: "files"`, and skip a request in the card's
+    `not_builds` (a person said it does not build that one; the store refuses it, 409). Whoever
+    may mark the change handled accepts a difference as built, or takes a `via: "files"` link
+    back (`POST /api/cards/<id>/build-settle`); a rewrite keeps a difference's acceptance while
+    the same element still differs.
     With `figma: enabled`, also compare the change with its frames in Figma: the frame of the
     request it builds, else a figma.com link in the PR or the issue it closes, else those of
     the screens and elements it touched (the `figma` skill →

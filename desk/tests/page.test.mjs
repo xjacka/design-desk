@@ -1626,6 +1626,19 @@ test("Ask for changes to a spec takes the whole note the server keeps", (t) => o
   await desk.waitForFunction(() => calls.some((c) => c.method === "POST" && c.path === "/api/cards/r7/spec"));
 }));
 
+// A request lists the pull requests that build its approved design, each as Design Desk compared it
+// (docs/desk-page.md → Being built).
+test("a request shows the pull requests that build it, each with how it compares", (t) => open(t, BRIDGE_STORIES
+  .replace('title: "Spend in the list", status: "feedback"', 'title: "Spend in the list", status: "feedback", built_by: [{ id: "P-2", title: "Spend column", pr: 812, state: "open", verdict: "differs", via: "files", differences: 3, accepted: 1 }, { id: "P-1", title: "Spend, first cut", pr: 790, state: "merged", verdict: "matches", via: "link", differences: 0, accepted: 0 }]'), async (desk) => {
+  await desk.click('[data-tab="requests"]');
+  await desk.click('[data-card="r7"]');
+  await desk.waitForSelector("#detail .being-built li");
+  const rows = await desk.$$eval("#detail .being-built li", (li) => li.map((x) => x.textContent.replace(/\s+/g, " ").trim()));
+  assert.equal(rows.length, 2);
+  assert.match(rows[0], /Spend column PR#812 Open ⚠ 2 differences to settle · linked by the files it touches/);
+  assert.match(rows[1], /Spend, first cut PR#790 Merged ✓ As designed$/);
+}));
+
 // A folded list folds only where its arrow is: Guide keeps its page, and so does a phone's width.
 test("a folded list leaves Guide and a narrow window their page", (t) => open(t, BRIDGE_STORIES, async (desk) => {
   await desk.setViewportSize({ width: 1300, height: 800 });

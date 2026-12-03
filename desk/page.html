@@ -291,6 +291,10 @@
   .chip.ok { background: var(--ok-soft); color: var(--ok); } .chip.warn { background: var(--warn-soft); color: var(--warn); }
   .chip.bad { background: var(--bad-soft); color: var(--bad); } .chip.info { background: var(--info-soft); color: var(--accent); }
   .chip.live { background: var(--live-soft); color: var(--live); }
+  .being-built { max-width: var(--measure); margin: 16px 0 0; }
+  .being-built ul { list-style: none; padding: 0; margin: 8px 0 0; display: grid; gap: 8px; }
+  .being-built li { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; }
+  .diffs .settled { opacity: .7; }
   .list-more { color: var(--muted); padding: 12px; text-align: center; font-size: var(--fs-meta); }
   .empty { color: var(--muted); padding: 24px 12px; text-align: center; max-width: 60ch; margin: 0 auto; }
   /* A list's head, kept on top while the list scrolls: the tab's pages as tabs, then what
@@ -4786,11 +4790,18 @@ ${full(`<li>The first live prototype: up to an hour; later ones are faster.</li>
     const k = c.design_check;
     if (!k) return "";
     const of = `${reqRef(k.request)}${k.version ? `, version ${esc(k.version)}` : ""}`;
-    if (k.verdict === "matches") return `<p class="hint" style="max-width:var(--measure)"><span class="chip ok" title="Design Desk compared what shipped with the approved design">✓ As designed</span> It builds the approved design ${of}, and matches it.${k.summary ? ` ${txt(k.summary)}` : ""}</p>`;
+    // A link found only from the files the change touches is a guess a person can take back.
+    const guess = k.via === "files" ? `<p class="hint" style="max-width:var(--measure)">Design Desk linked it to ${reqRef(k.request)} because it touches the same files; nothing in the pull request names that design.${mayHandle(c) ? ` <button class="btn small" data-build-settle="not-this" title="Design Desk compares this change with that design no more">Not this design</button>` : ""}</p>` : "";
+    if (k.verdict === "matches") return guess + `<p class="hint" style="max-width:var(--measure)"><span class="chip ok" title="Design Desk compared what shipped with the approved design">✓ As designed</span> It builds the approved design ${of}, and matches it.${k.summary ? ` ${txt(k.summary)}` : ""}</p>`;
     const fig = (id, cap) => (id ? `<figure data-zoom="${esc(id)}"><img alt="${esc(cap)}" data-asset="${esc(id)}" /><figcaption>${esc(cap)}</figcaption></figure>` : `<figure class="nopic-f"><div class="nopic-box">No picture</div><figcaption>${esc(cap)}</figcaption></figure>`);
-    return `<div class="against"><p>⚠ <b>Differs from the approved design</b> ${of}</p>${k.summary ? `<p class="hint">${txt(k.summary)}</p>` : ""}
-      <div class="diffs">${k.differences.map((d) => `<div><p><b>${esc(d.element)}</b>${d.card ? ` <button class="anchor" data-ref="${esc(d.card)}">${esc(d.card)}</button>` : ""}: ${txt(d.what)}</p>${d.design || d.shipped ? `<div class="two">${fig(d.design, "The approved design")}${fig(d.shipped, "As it shipped")}</div>` : ""}</div>`).join("")}</div>
-      <p class="hint">A designer decides whether it stays: ask for a fix with Adjust the design, or accept it with Mark handled.</p></div>`;
+    // Each difference is settled on its own: accepted as built, with who did and an Undo.
+    const settle = (d) => d.accepted
+      ? ` <span class="chip ok" title="${esc(`Accepted by ${nameOf(d.accepted.by?.email) || "a person"}, ${day(d.accepted.at)}`)}">✓ Accepted as built</span>${mayHandle(c) ? ` <button class="anchor-text" data-build-settle="unaccept" data-build-el="${esc(d.element)}">Undo</button>` : ""}`
+      : mayHandle(c) ? ` <button class="btn small" data-build-settle="accept" data-build-el="${esc(d.element)}" title="The product keeps it this way; Design Desk shows it as settled">Accept as built</button>` : "";
+    const open = k.differences.filter((d) => !d.accepted).length;
+    return `${guess}<div class="against"><p>⚠ <b>Differs from the approved design</b> ${of}${open < k.differences.length ? ` <span class="hint">· ${open ? `${open} of ${k.differences.length} still to settle` : "every difference accepted as built"}</span>` : ""}</p>${k.summary ? `<p class="hint">${txt(k.summary)}</p>` : ""}
+      <div class="diffs">${k.differences.map((d) => `<div${d.accepted ? ` class="settled"` : ""}><p><b>${esc(d.element)}</b>${d.card ? ` <button class="anchor" data-ref="${esc(d.card)}">${esc(d.card)}</button>` : ""}: ${txt(d.what)}${settle(d)}</p>${!d.accepted && (d.design || d.shipped) ? `<div class="two">${fig(d.design, "The approved design")}${fig(d.shipped, "As it shipped")}</div>` : ""}</div>`).join("")}</div>
+      <p class="hint">A designer decides what stays: accept a difference as built, ask for a fix with Adjust the design, or accept the whole change with Mark handled.</p></div>`;
   }
   // ---------- compared with Figma ----------
   // Where an item differs from its frame in Figma (the figma skill), shown only with Figma on for
@@ -4877,12 +4888,17 @@ ${full(`<li>The first live prototype: up to an hour; later ones are faster.</li>
   // A closed comparison leaves Differs and Matches for Closed; All keeps everything.
   const figmaCards = (which) => newestFirst(S.cards.filter((c) => c.figma && FIG_KINDS.includes(c.kind) && (which === "all" || (which === "closed" ? c.figma.closed : !c.figma.closed && (which === "differs") === (c.figma.verdict === "differs")))));
 
-  // On a request sent to developers: the change that shipped it, as designed or not.
-  function shippedLine(c) {
-    const sh = c.kind === "request" ? shippedOf(c.id) : null;
-    if (!sh) return "";
-    const bad = sh.design_check.verdict === "differs";
-    return `<p class="hint" style="max-width:var(--measure)"><span class="chip ${bad ? "bad" : "ok"}" title="Design Desk compared the shipped change with this approved design">${bad ? "⚠ Shipped differently" : "✓ Shipped as designed"}</span> in <button class="anchor" data-ref="${esc(sh.id)}">${esc(sh.title)}</button>${num(sh)}${bad ? ": open it to see what differs" : ""}.</p>`;
+  // On a request: every pull request that builds its approved design, as Design Desk compared
+  // each with it (docs/desk-page.md → Being built).
+  const BUILD_STATE = { open: "Open", merged: "Merged", closed: "Closed" };
+  function buildSection(c) {
+    const rows = c.kind === "request" ? c.built_by || [] : [];
+    if (!rows.length) return "";
+    const verdict = (x) => !x.verdict ? `<span class="chip" title="Design Desk compares it with the approved design when it next looks at the pull request">Not compared yet</span>`
+      : x.verdict === "matches" ? `<span class="chip ok">✓ As designed</span>`
+      : x.accepted >= x.differences ? `<span class="chip ok" title="Every difference was accepted as built">✓ Accepted as built</span>`
+      : `<span class="chip bad">⚠ ${x.differences - x.accepted} ${x.differences - x.accepted === 1 ? "difference" : "differences"} to settle</span>`;
+    return `<section class="being-built"><h3>Being built</h3><ul>${rows.map((x) => `<li><button class="anchor" data-ref="${esc(x.id)}">${esc(x.title)}</button>${x.pr ? ` <span class="num">PR#${esc(x.pr)}</span>` : num(x)} <span class="chip${x.state === "merged" ? " info" : ""}">${BUILD_STATE[x.state] || ""}</span> ${verdict(x)}${x.via === "files" ? ` <span class="hint">· linked by the files it touches</span>` : ""}</li>`).join("")}</ul></section>`;
   }
 
   // ---------- an element of an approved design ----------
@@ -5608,7 +5624,7 @@ ${full(`<li>The first live prototype: up to an hour; later ones are faster.</li>
       <div class="sub">${bug ? `<span class="chip bad" title="Someone reported something broken on a screen">🐛 Bug</span>` : ""}${c.origin?.severity ? `<span class="chip" title="How bad the reporter says it is">${esc(c.origin.severity)} severity</span>` : ""}${simple() ? "" : c.agenda?.status === "queued" ? `<span class="chip info" title="The team looks at it at its next design meeting">▶ On the presentation${c.agenda.variant ? ` · ${esc(optionName(c, c.agenda.variant))}` : ""}</span>` : c.agenda?.status === "presented" ? `<span class="chip ok" title="The meeting it was shown at">✓ Presented ${esc(day(c.agenda.call))}</span>` : ""}${verdictChip(c)}<span>${esc(when(c.created))}</span></div>
       <div class="standing">
       ${c.status === "handed-off" ? "" : sentBox(c)}
-      ${renderStatus(c)}${shippedLine(c)}
+      ${renderStatus(c)}${buildSection(c)}
       ${renderPolls(c)}
       ${c.status === "spec" && c.spec?.review === "draft" && c.spec?.asset ? specPanel(c) : ""}
       ${cannotFold(c)}
@@ -7934,6 +7950,15 @@ ${full(`<li>The first live prototype: up to an hour; later ones are faster.</li>
     // so the menu says where you are; an item whose tab is hidden (simple mode) lights none.
     // Figma: a box's comparison opens on Product → Differences; on a request, the differences to work in.
     if (ds.figOpen) { S.tab = "product"; S.productFilter = "differences"; S.figFilter = "all"; S.decision = null; S.ws.open = false; renderNav(); await openCard(ds.figOpen); renderList(); return; }
+    // A difference from the approved design settled, or a guessed link taken back (docs/watch.md → Approved design).
+    if (ds.buildSettle) {
+      const id = S.card.id, k = S.card.design_check;
+      const settle = () => api("POST", `/api/cards/${id}/build-settle`, { action: ds.buildSettle, element: ds.buildEl || "" });
+      if (ds.buildSettle !== "not-this") await settle();
+      else if (!await ask({ title: "Not this design?", body: `Design Desk compares this change with ${k?.request || "that design"} no more, and that design's Being built leaves it out.`, ok: "Not this design", send: settle })) return;
+      toast(ds.buildSettle === "accept" ? "Accepted as built." : ds.buildSettle === "unaccept" ? "Back to settle." : "Not linked to that design any more.");
+      await refreshList(); await openCard(id); return;
+    }
     // The whole comparison closed for everyone, or reopened (docs/desk.md → Differences from Figma).
     if (ds.figClose) {
       const on = ds.figClose === "1", id = S.card.id;
