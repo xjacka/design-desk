@@ -2400,6 +2400,11 @@ export class Store {
     // A withdrawn approval stops its handoff: a late write of that session finds no approval.
     if (c?.kind === "request" && !c.approved && c.withdrawn?.length && ((fields.spec !== undefined && next.spec) || ["spec", "handed-off"].includes(fields.status)))
       throw new DeskError(409, `${c.id}'s approval was withdrawn; its spec is no longer written (docs/handoff.md)`);
+    // Nothing leaves with an open question (docs/handoff.md, step 4): while Design Desk's question
+    // waits on the request, a spec it sends unread or a handoff is refused, auto_send included.
+    const asking = c?.kind === "request" && !c.spec?.sent && (c.threads || []).some((id) => this.db.threads[id]?.kind === "asks" && this.db.threads[id]?.state === "open");
+    if (asking && ((fields.spec !== undefined && next.spec && (next.spec.review === "sent" || next.spec.sent)) || (next.status === "handed-off" && c.status !== "handed-off")))
+      throw new DeskError(409, `${c.id} has an open question of Design Desk's: its spec goes to developers once the question is answered (docs/handoff.md, step 4)`);
     const waits = [c?.origin, next.origin].some((o) => o?.channel === "slack") || Boolean(c && this.fromPr(c));
     if (waits && !c?.spec?.sent && ((fields.spec !== undefined && next.spec && (next.spec.review === "sent" || next.spec.sent)) || (next.status === "handed-off" && c?.status !== "handed-off")))
       throw bad("a request from Slack or from an open pull request waits for a person's Send to developers: write its spec with review \"draft\", and hand it off only after that send (docs/handoff.md step 3)");

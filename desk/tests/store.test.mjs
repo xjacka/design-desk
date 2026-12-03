@@ -348,6 +348,25 @@ test("an approval is withdrawn before the spec goes: back to its step, the hando
   assert.throws(() => s.withdrawApproval(card.id, alice), /gone to developers/);
 });
 
+// Nothing leaves with an open question (docs/handoff.md, step 4), a spec sent unread included.
+test("a spec sent unread waits while Design Desk's question about it is open", () => {
+  const s = fresh();
+  const { card, inbox: item } = s.createRequest(bob, { title: "Calmer header", problem: "Too loud." });
+  s.claim(item.id, "s1"); s.done(item.id, "s1", "triaged");
+  s.upsertCard({ id: card.id, status: "feedback", triage: { verdict: "design", reasons: ["Look only."] } });
+  const ok = s.act(card.id, alice, "approve", "", { autoSend: true });
+  assert.equal(ok.card.approved.auto_send, true);
+  s.claim(ok.inbox.id, "s2");
+  const spec = s.addAsset({ kind: "spec", name: "spec.md", contentType: "text/markdown", data: "# Spec", encoding: "utf8" }).asset.id;
+  s.upsertCard({ id: card.id, status: "spec", spec: { asset: spec, review: "draft" } });
+  const q = s.openThread(card.id, { agent: true }, { kind: "asks", step: "handoff", text: "Which error state?" }).thread;
+  assert.throws(() => s.upsertCard({ id: card.id, spec: { asset: spec, review: "sent", sent: { by: { agent: true }, at: new Date().toISOString() } } }), (e) => e.status === 409 && /open question/.test(e.message));
+  assert.throws(() => s.upsertCard({ id: card.id, status: "handed-off" }), (e) => e.status === 409);
+  s.reply(q.id, alice, "The inline one.");
+  s.upsertCard({ id: card.id, spec: { asset: spec, review: "sent", sent: { by: { agent: true }, at: new Date().toISOString() } } });
+  assert.equal(s.upsertCard({ id: card.id, status: "handed-off" }).card.status, "handed-off", "answered, it goes");
+});
+
 test("a spec for a request from Slack is sent only by a person, whatever spec_review says", () => {
   const s = fresh();
   const spec = () => s.addAsset({ kind: "spec", name: "spec.md", contentType: "text/markdown", data: "# Spec", encoding: "utf8" }).asset.id;
