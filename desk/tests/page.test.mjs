@@ -326,7 +326,8 @@ test("every dialog acts once from a sandboxed frame, and only on its own button"
     await pd.close();
     await settled(product, 2, "a close after an Add adds nothing");
 
-    // People: the roster with its roles, and what each role adds to the one below it.
+    // People: the roster with its roles, and what each role adds to the one below it. It opens from the menu under your name.
+    await desk.click("#me");
     await desk.click('[data-tab="people"]');
     await desk.waitForSelector("table.people");
     assert.deepEqual((await desk.locator("table.people tbody tr").allInnerTexts()).map((t) => t.replace(/\s+/g, " ")), ["lead@example.com you Admin", "pat@example.com PM"]);
@@ -432,13 +433,15 @@ try { localStorage.setItem("desk-guide-seen", "1"); } catch {}
 test("a viewer starts in simple mode; the switch in their menu shows it and keeps their choice on the Desk", (t) => open(t, VIEWER, async (desk) => {
   await desk.waitForSelector("#nav [data-tab]");
   const tabs = () => desk.$$eval("#nav [data-tab]", (xs) => xs.map((x) => x.dataset.tab));
-  assert.deepEqual((await tabs()).filter((k) => ["issues", "product", "people"].includes(k)), [], "Issues, Product and People are hidden");
+  assert.deepEqual((await tabs()).filter((k) => ["issues", "product"].includes(k)), [], "Issues and Product are hidden");
+  assert.equal(await desk.locator("#people-btn").isHidden(), true, "People in the menu under the name is hidden too");
   assert.equal(await desk.getAttribute("#simple", "aria-pressed"), "true", "the switch says it is on");
   assert.equal(await desk.locator("header > #simple").count(), 0, "the switch sits in the menu under the person's name");
   await desk.click("#me");
   await desk.click("#simple");
   assert.equal(await desk.getAttribute("#simple", "aria-pressed"), "false");
   assert.ok((await tabs()).includes("product"), "full mode shows them again");
+  assert.equal(await desk.locator("#people-btn").isHidden(), false, "People too");
   await desk.waitForFunction(() => posts.some((p) => p.path === "/api/prefs"));
   assert.deepEqual(await desk.evaluate(() => posts.filter((p) => p.path === "/api/prefs").map((p) => JSON.parse(p.body))), [{ simple: false }], "saved for this person");
 }));
@@ -459,6 +462,7 @@ test("every tab but How it works shows its intro in the empty pane; People besid
     await desk.click(`[data-tab="${tab}"]`);
     await desk.waitForSelector(`${intro}[data-intro="${tab}"]`);
   }
+  await desk.click("#me");
   await desk.click('[data-tab="people"]');
   await desk.waitForSelector("#detail > .guide");
   assert.equal(await desk.locator("#detail .intro").count(), 0, "People has no intro: its roles say what each may do");
@@ -492,6 +496,7 @@ test("every button and label says on hover what it does or means", (t) => open(t
   const rowSays = () => desk.$$eval("#list .row.item > .open", (els) => els.filter((e) => e.title || e.dataset.tip).map((e) => e.outerHTML.slice(0, 120)));
   await desk.waitForSelector("#detail .intro");
   for (const tab of ["requests", "new", "issues", "product", "people"]) {
+    if (tab === "people") await desk.click("#me");
     await desk.click(`[data-tab="${tab}"]`);
     await desk.waitForSelector(tab === "people" ? "#detail > .guide" : `#detail [data-intro="${tab}"]`);
     assert.deepEqual(await bare(), [], `${tab}: everything has a title`);
@@ -517,9 +522,10 @@ test("every button and label says on hover what it does or means", (t) => open(t
 
 test("Needs a designer filters Changes, Your turn filters Requests, and Changes opens on Open", (t) => open(t, LIST, async (desk) => {
   const rows = async () => { await desk.waitForSelector("#list .filters"); return desk.$$eval("#list .row .open", (rs) => rs.map((r) => r.dataset.card)); };
-  // Requests leads the menu; Changes and Issues follow, then Product and People.
+  // Requests leads the menu; Changes and Issues follow, then Product. People is in the menu under your name, below How it works.
   await desk.waitForSelector('[data-tab="requests"][aria-current="true"]');
-  assert.deepEqual(await desk.$$eval("#nav button", (bs) => bs.map((b) => b.dataset.tab)), ["requests", "new", "issues", "product", "people"], "the Desk opens on Requests");
+  assert.deepEqual(await desk.$$eval("#nav button", (bs) => bs.map((b) => b.dataset.tab)), ["requests", "new", "issues", "product"], "the Desk opens on Requests");
+  assert.deepEqual(await desk.$$eval(".me-menu .menu [data-tab]", (bs) => bs.map((b) => b.dataset.tab)), ["guide", "people", "settings"], "People sits under How it works, above Settings");
   assert.match(await desk.textContent('[data-tab="new"]'), /^PR Changes/);
   await desk.click('[data-tab="new"]');
   assert.deepEqual(await rows(), ["c1", "c3"], "Changes opens on Open: none is handled, and the fyi change is auto handled");
