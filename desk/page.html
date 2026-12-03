@@ -1800,7 +1800,7 @@
     <div id="cf-body" class="md"></div>
     <div id="cf-choices" class="choices"></div>
     <div id="cf-routes-wrap" hidden><p class="cf-routes-h" id="cf-routes-label"></p><div id="cf-routes" class="choices"></div></div>
-    <label id="cf-note-wrap" hidden><span id="cf-note-label"></span><textarea name="note" maxlength="500"></textarea></label>
+    <label id="cf-note-wrap" hidden><span id="cf-note-label"></span><textarea name="note" maxlength="500"></textarea><span id="cf-note-room" class="hint" aria-live="polite" hidden></span></label>
     <label id="cf-url-wrap" hidden><span id="cf-url-label"></span><input name="url" maxlength="500" /></label>
     <label id="cf-check-wrap" class="check" hidden><input type="checkbox" name="check" /> <span id="cf-check-label"></span></label>
     <label id="cf-check2-wrap" class="check" hidden><input type="checkbox" name="check2" /> <span id="cf-check2-label"></span></label>
@@ -2929,7 +2929,16 @@ ${full(`<li>The first live prototype: up to an hour; later ones are faster.</li>
   // `choices` the ids ticked; OK waits until one is.
   // `url` is a one-line field's label (a link, or a name with `value` filled in and `max` its length).
   // noteFor: the note shows only while that choice is picked.
-  function ask({ title, body, ok, choices = null, pick = null, multi = false, note = null, noteFor = null, url = null, value = "", max = 500, check = null, checked = false, check2 = null, check3 = null, routes = null, routePick = null, routesLabel = "", send }) {
+  // How much a dialog's note holds is what the server keeps of it (desk/store.mjs: the note's
+  // optText or clean bound), so nothing typed is cut on the way. The line under the box says
+  // what is left only once most of it is used (docs/desk-page.md → The page).
+  const NOTE_ROOM = { short: 500, decision: 600, ask: 1000, rewrite: 2000 };
+  const noteRoom = (box) => {
+    const line = $("#cf-note-room"), left = box.maxLength - box.value.length;
+    line.hidden = left > box.maxLength / 5;
+    line.textContent = left > 0 ? `${left} ${left === 1 ? "character" : "characters"} left` : "That is as much as this note holds.";
+  };
+  function ask({ title, body, ok, choices = null, pick = null, multi = false, note = null, noteFor = null, noteMax = NOTE_ROOM.short, url = null, value = "", max = 500, check = null, checked = false, check2 = null, check3 = null, routes = null, routePick = null, routesLabel = "", send }) {
     const dlg = $("#confirm-dialog"), f = $("#confirm-form");
     f.reset();
     $("#cf-title").textContent = title;
@@ -2941,6 +2950,7 @@ ${full(`<li>The first live prototype: up to an hour; later ones are faster.</li>
     const noteHidden = () => !note || Boolean(noteFor && f.querySelector("input[name=choice]:checked")?.value !== noteFor);
     okBtn.disabled = none(); $("#cf-choices").onchange = () => { okBtn.disabled = none(); $("#cf-note-wrap").hidden = noteHidden(); };
     $("#cf-note-wrap").hidden = noteHidden(); $("#cf-note-label").textContent = note || "";
+    f.note.maxLength = noteMax; f.note.oninput = () => noteRoom(f.note); noteRoom(f.note);
     $("#cf-url-wrap").hidden = !url; $("#cf-url-label").textContent = url || ""; f.url.required = Boolean(url); f.url.value = value; f.url.maxLength = max;
     $("#cf-routes-wrap").hidden = !routes; $("#cf-routes-label").textContent = routesLabel;
     $("#cf-routes").innerHTML = routes ? routes.map((r) => `<label><input type="radio" name="route" value="${esc(r.id)}" ${r.id === routePick ? "checked" : ""} required /><span class="cn">${esc(r.name)}</span>${r.hint ? `<span class="sub">${esc(r.hint)}</span>` : ""}</label>`).join("") : "";
@@ -7629,7 +7639,7 @@ ${full(`<li>The first live prototype: up to an hour; later ones are faster.</li>
       const v = (c.variants || []).find((x) => x.id === S.el?.variant), e = v && elementsOf(v).find((x) => x.key === S.el.key);
       if (!e || statesComplete(v, e)) return;
       res = await ask({ title: `Draw every state of ${e.name}`, body: `Design Desk draws **${e.name}** of **${v.name}** in every state it can be in — such as hovered, pressed, disabled, loading, empty, with an error or with a long text — each as its own picture, with the use case it covers. You can step through them, comment on and change each in the design workspace. It takes a few minutes.`,
-        ok: "Draw the states", note: "Anything to add? e.g. which states matter most (optional)",
+        ok: "Draw the states", note: "Anything to add? e.g. which states matter most (optional)", noteMax: NOTE_ROOM.ask,
         send: (a) => post(a.note || "", { variant: v.id, element: e.key, part: { selector: e.selector || "", text: e.name, label: e.name, view: e.view || null, view_name: e.view_name || null } }) });
       if (!res) return;
     }
@@ -7638,7 +7648,7 @@ ${full(`<li>The first live prototype: up to an hour; later ones are faster.</li>
       const sel = S.ws.open ? S.ws.selected : null, v = S.ws.open ? wsVariant(c) : null;
       if (!sel || !v) return;
       res = await ask({ title: "Try 3 ways", body: `Three ways **${sel.label}** could look. The one you pick becomes the next version.`,
-        ok: "Draw 3 ways", note: "How do you picture it? e.g. filters as chips, the active one highlighted, on one line", send: (a) => {
+        ok: "Draw 3 ways", note: "How do you picture it? e.g. filters as chips, the active one highlighted, on one line", noteMax: NOTE_ROOM.ask, send: (a) => {
           if (!a.note) throw new Error("Say how you picture this part.");
           return post(a.note, { variant: v.id, version: v.version || 1, part: { selector: sel.selector, text: sel.text, label: sel.label, view: sel.view || null, view_name: sel.view_name || null } });
         } });
@@ -7652,11 +7662,11 @@ ${full(`<li>The first live prototype: up to an hour; later ones are faster.</li>
       if (!res) return;
     }
     if (name === "history") {
-      res = await ask({ title: "Draw how it looked before", body: "Design Desk goes back through the product's code and draws this element as it looked after each earlier change to it, newest first. Each version appears here as it is drawn; this can take a while.", ok: "Draw it", note: "How far back? (optional, e.g. the last 5 changes, or since March)", send: (a) => post(a.note || "") });
+      res = await ask({ title: "Draw how it looked before", body: "Design Desk goes back through the product's code and draws this element as it looked after each earlier change to it, newest first. Each version appears here as it is drawn; this can take a while.", ok: "Draw it", note: "How far back? (optional, e.g. the last 5 changes, or since March)", noteMax: NOTE_ROOM.ask, send: (a) => post(a.note || "") });
       if (!res) return;
     }
     if (name === "draw") {
-      res = await ask({ title: "Draw this issue", body: "Design Desk takes a picture of how this part of the product looks now and sketches one way it could look, in the product's own style. It takes a few minutes; the pictures appear here.", ok: "Draw it", note: "Anything the sketch should show or try? (optional)", send: (a) => post(a.note || "") });
+      res = await ask({ title: "Draw this issue", body: "Design Desk takes a picture of how this part of the product looks now and sketches one way it could look, in the product's own style. It takes a few minutes; the pictures appear here.", ok: "Draw it", note: "Anything the sketch should show or try? (optional)", noteMax: NOTE_ROOM.ask, send: (a) => post(a.note || "") });
       if (!res) return;
     }
     // Close: just close it (a designer), or close it with a decision recorded in the person's
@@ -7889,7 +7899,7 @@ ${full(`<li>The first live prototype: up to an hour; later ones are faster.</li>
     if (ds.dstate !== undefined) { S.decisionState = ds.dstate; S.decision = null; await loadDecisions(); renderList(); renderDetail(); return; }
     if (ds.decide) {
       const [th, i] = ds.decide.split(":");
-      const r = await ask({ title: "Record as a decision", body: "Design Desk writes it up as a numbered decision, with who said it and a link back to this comment, and checks it against the decisions already in force.", ok: "Record it", note: "How should it read? (optional)",
+      const r = await ask({ title: "Record as a decision", body: "Design Desk writes it up as a numbered decision, with who said it and a link back to this comment, and checks it against the decisions already in force.", ok: "Record it", note: "How should it read? (optional)", noteMax: NOTE_ROOM.decision,
         send: (a) => api("POST", `/api/threads/${th}/decision`, { message: Number(i), note: a.note }) });
       if (!r) return;
       toast("Design Desk is recording it; the comment shows its number once it is done.");
@@ -7899,7 +7909,7 @@ ${full(`<li>The first live prototype: up to an hour; later ones are faster.</li>
       const d = S.decision;
       // Another decision in force about the same thing can be the one that replaces it.
       const others = S.decisions.filter((x) => x.id !== d.id && x.status === "active" && x.concepts.some((k) => d.concepts.includes(k))).slice(0, 3);
-      const r = await ask({ title: `Revoke ${d.id}?`, body: "It stays on the Desk, crossed out, with your reason; what refers to it stops warning.", ok: "Revoke it", note: "Why does it no longer hold?",
+      const r = await ask({ title: `Revoke ${d.id}?`, body: "It stays on the Desk, crossed out, with your reason; what refers to it stops warning.", ok: "Revoke it", note: "Why does it no longer hold?", noteMax: NOTE_ROOM.decision,
         choices: others.length ? [{ id: "", name: "Nothing replaces it" }, ...others.map((x) => ({ id: x.id, name: `Replaced by ${x.id}`, hint: x.text }))] : null, pick: "",
         send: (a) => api("POST", `/api/decisions/${d.id}/revoke`, { reason: a.note, replaced_by: a.choice || null }) });
       if (!r) return;
@@ -7999,7 +8009,7 @@ ${full(`<li>The first live prototype: up to an hour; later ones are faster.</li>
       S.specEdit = null; S.specDraft = null; toast("Saved as a new version. It goes when you press Send to developers."); await openCard(S.card.id); return;
     }
     if ("specChanges" in ds) {
-      const r = await ask({ title: "Ask for changes to the spec", body: "Design Desk rewrites the spec as you say and brings it back here to read.", ok: "Ask for changes", note: "What should change?", max: 2000,
+      const r = await ask({ title: "Ask for changes to the spec", body: "Design Desk rewrites the spec as you say and brings it back here to read.", ok: "Ask for changes", note: "What should change?", noteMax: NOTE_ROOM.rewrite,
         send: (a) => api("POST", `/api/cards/${S.card.id}/spec`, { action: "changes", note: a.note }) });
       if (r) { await openCard(S.card.id); await refreshList(); }
       return;

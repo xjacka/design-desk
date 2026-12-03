@@ -104,6 +104,8 @@ worklist does not need it; what a run does on the Desk is in [desk.md](desk.md).
   viewer can make, and each usual one they cannot, greyed, with why not and who can.
   A dialog with something typed, picked or added in it asks before Escape or a click outside
   closes it (its Cancel closes it at once); a picture dropped on it is added as if chosen.
+  A dialog's note holds as much as the server keeps of that note, never less; once four fifths
+  of it is used, a line under the box says how many characters are left.
   The browser's Back leaves the Desk: every view keeps the menu or its own way back on
   screen while it scrolls (the list beside an open item, or its back bar where the list hides
   on a narrow screen; the presentation's Exit, a picture's Close).

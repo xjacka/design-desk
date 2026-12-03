@@ -7,6 +7,13 @@ why lives in the PR and commit history, not here. Consumed by the version check
 ([docs/persistence.md](docs/persistence.md) → **Definition version & upgrade**);
 authoring rules: [docs/self-modification.md](docs/self-modification.md) §12.
 
+## 1.104.3 — 2026-12-03
+
+**Upgrade:**
+1. Republish the page ([desk.md](docs/desk.md) → Publishing the page): a dialog's note holds as much
+   as the server keeps of it (Ask for changes to a spec 2,000 characters, where it stopped at 500),
+   and says how much is left near the end. No server change, no data migration.
+
 ## 1.104.1 — 2026-11-24
 
 **Upgrade:**
